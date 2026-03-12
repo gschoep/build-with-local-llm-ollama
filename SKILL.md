@@ -1,5 +1,5 @@
 ---
-name: build-with-local-llm-ollama
+name: ollama
 description: Use this skill when the user wants to connect to Ollama, leverage Ollama in their project, run local LLMs, or discusses privacy/cost concerns with cloud APIs. Covers installation, connection setup, model management, and API usage for Python and Node.js. Helps with text generation, chat interfaces, embeddings, streaming responses, and building AI-powered applications using local LLMs.
 ---
 
@@ -40,7 +40,7 @@ DO NOT TRIGGER for general programming tasks or cloud LLM usage (e.g., OpenAI, A
 
 ### Config File Location
 ```
-<skill_directory>/config.json
+C:\Users\Precision\.claude\skills\ollama\config.json
 ```
 
 ### On Skill Load — Check for Config
@@ -48,7 +48,7 @@ DO NOT TRIGGER for general programming tasks or cloud LLM usage (e.g., OpenAI, A
 ```python
 import json, os
 
-CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
+CONFIG_PATH = r"C:\Users\Precision\.claude\skills\ollama\config.json"
 
 def load_config():
     if os.path.exists(CONFIG_PATH):
@@ -96,9 +96,7 @@ Suggest common purposes as options:
 - `writing` — prose, summaries, documentation
 - `embeddings` — semantic search, RAG pipelines
 - `vision` — image understanding (multimodal models)
-- `tool_use` — function/tool calling, agents, automation workflows
 - `fast` — speed-priority tasks, short responses
-- `cloud_proxy` — routes to a cloud API via Ollama gateway (no local VRAM)
 - `default` — general fallback
 
 Save each model with its name and stated purpose.
@@ -107,12 +105,29 @@ Save each model with its name and stated purpose.
 
 ### Example Config
 
-See `config.example.json` for a complete template.
+```json
+{
+  "ollama_url": "http://192.168.0.150:11434",
+  "gpu_vram_gb": 32,
+  "gpu_description": "2× RTX 3090 24 GB",
+  "gpu_vendor": "nvidia",
+  "gpu_backend": "cuda",
+  "server_os": "windows",
+  "preferred_context_tokens": 65536,
+  "keep_alive": "30m",
+  "models": [
+    { "name": "qwen2.5-coder:14b", "purpose": "coding" },
+    { "name": "llama3.1:8b",       "purpose": "chat" },
+    { "name": "mistral:7b",        "purpose": "fast" },
+    { "name": "nomic-embed-text",  "purpose": "embeddings" }
+  ]
+}
+```
 
 ### How to Use the Config in Practice
 
-- **Selecting a model for a task**: Match `purpose` to the task type. Prefer `favorite: true` entries first within a purpose category.
-- **VRAM estimates**: Use `gpu_vram_gb` as the cap in `print_vram_report()`. Skip `cloud_proxy` models (0 local VRAM).
+- **Selecting a model for a task**: Match `purpose` to the task type. If the user asks for code help, prefer the model with `"purpose": "coding"`. For quick answers, prefer `"fast"`.
+- **VRAM estimates**: Use `gpu_vram_gb` as the cap in `print_vram_report()`.
 - **Install/troubleshoot commands**: Use `server_os` and `gpu_backend` to give the correct instructions (e.g., ROCm vs CUDA driver commands, WSL2 vs native Windows paths).
 - **Backend-specific notes**:
   - `cuda` → check `nvidia-smi`, verify CUDA toolkit version matches Ollama requirements
@@ -124,7 +139,7 @@ See `config.example.json` for a complete template.
 
 If config exists, display a summary at session start:
 ```
-Ollama @ http://localhost:11434 | NVIDIA CUDA | Linux | 24 GB VRAM | 16384 ctx | 4 models
+Ollama @ http://192.168.0.150:11434 | NVIDIA CUDA | Windows | 32 GB VRAM | 65536 ctx | 4 models
 ```
 Offer: *"Would you like to update your Ollama config or add/remove model purposes?"*
 
@@ -153,14 +168,14 @@ def estimate_vram(
         overhead_gb:     System/runtime overhead (default 1 GB)
 
     Returns:
-        dict with weights_gb, kv_cache_gb, overhead_gb, total_gb
+        dict with weights_gb, kv_cache_gb, overhead_gb, total_gb, fits_in_vram
     """
     # Bytes per parameter by quantization level
     bpp = {
         "fp32": 4.0, "fp16": 2.0, "bf16": 2.0,
         "q8":   1.0, "q6":   0.75,
-        "q5":   0.625, "q4":  0.5,
-        "q3":   0.375, "q2":  0.25,
+        "q5":   0.625,"q4":  0.5,
+        "q3":   0.375,"q2":  0.25,
     }
     bytes_per_param = bpp.get(quantization.lower(), 0.5)
 
@@ -214,14 +229,13 @@ def print_vram_report(user_vram_gb: float, **kwargs):
 **Quick reference — common models at Q4:**
 
 | Model        | Params | Weights | +4K ctx | +16K ctx | +32K ctx |
-|-------------|--------|---------|---------|---------|----------|
-| phi3        | 3.8B   | ~2 GB   | +0.002  | +0.008  | +0.016   |
-| llama3.2:3b | 3B     | ~1.5 GB | +0.002  | +0.006  | +0.012   |
-| mistral:7b  | 7B     | ~3.5 GB | +0.004  | +0.014  | +0.028   |
-| llama3.1:8b | 8B     | ~4 GB   | +0.004  | +0.016  | +0.032   |
-| qwen2.5:14b | 14B    | ~7 GB   | +0.007  | +0.028  | +0.056   |
-| qwen3:32b   | 32B    | ~16 GB  | +0.016  | +0.064  | +0.128   |
-| llama3.1:70b| 70B    | ~35 GB  | +0.035  | +0.140  | +0.280   |
+|-------------|--------|---------|---------|---------|---------|
+| phi3        | 3.8B   | ~2 GB   | +0.002  | +0.008  | +0.016  |
+| llama3.2:3b | 3B     | ~1.5 GB | +0.002  | +0.006  | +0.012  |
+| mistral:7b  | 7B     | ~3.5 GB | +0.004  | +0.014  | +0.028  |
+| llama3.1:8b | 8B     | ~4 GB   | +0.004  | +0.016  | +0.032  |
+| qwen2.5:14b | 14B    | ~7 GB   | +0.007  | +0.028  | +0.056  |
+| llama3.1:70b| 70B    | ~35 GB  | +0.035  | +0.14   | +0.28   |
 
 *(All +ctx values in GB; add ~1 GB system overhead)*
 
@@ -323,7 +337,7 @@ def validate_ollama(url: str) -> bool:
         print("\nTroubleshooting:")
         print("  1. Is Ollama installed?  →  ollama --version")
         print("  2. Is Ollama running?    →  ollama serve")
-        print(f"  3. Correct URL?          →  curl {base_url}/api/version")
+        print("  3. Correct URL?          →  curl {base_url}/api/version")
         print("  4. Firewall blocking port 11434?")
         return False
 
@@ -351,6 +365,35 @@ if __name__ == "__main__":
     validate_ollama(url)
 ```
 
+### Step 5: CORS — Enabling Browser Access
+
+By default Ollama only allows requests from `localhost`. For browser apps hosted on a different origin (or loaded from `file://`), set `OLLAMA_ORIGINS`:
+
+```bash
+# Allow all origins (development)
+OLLAMA_ORIGINS="*" ollama serve
+
+# Allow specific origins (production)
+OLLAMA_ORIGINS="http://192.168.0.10:5173,http://localhost:3000" ollama serve
+
+# Windows — set permanently via System Environment Variables, or in PowerShell:
+$env:OLLAMA_ORIGINS="*"; ollama serve
+```
+
+**Symptoms of a CORS block:**
+- `fetch` throws `TypeError: Failed to fetch` with no HTTP status
+- Browser console shows: `Access-Control-Allow-Origin` error
+- `curl` to the same endpoint works fine (CORS is browser-only)
+
+**Verify CORS is working:**
+```bash
+curl -H "Origin: http://localhost:5173" \
+     -H "Access-Control-Request-Method: POST" \
+     -X OPTIONS \
+     http://<ollama_url>/api/chat -v
+# Look for: Access-Control-Allow-Origin in the response headers
+```
+
 ---
 
 ## Model Management
@@ -376,15 +419,14 @@ ollama show llama3.2     # Show model details (context window, params, etc.)
 
 ### Model Selection Guide (by VRAM)
 
-| VRAM    | Recommended Models                               |
-|---------|--------------------------------------------------|
-| ≤ 4 GB  | phi3, llama3.2:1b, tinyllama, gemma:2b           |
-| 8 GB    | llama3.2:3b, mistral:7b, phi3:medium             |
-| 16 GB   | llama3.1:8b, qwen2.5-coder:14b, gemma2:9b        |
-| 24 GB   | qwen2.5-coder:14b, llama3.1:8b (large ctx)      |
-| 32 GB   | qwen3:32b, qwen3-coder:30b, qwq                  |
-| 48 GB+  | llama3.1:70b, qwen2.5:32b, mixtral              |
-| CPU     | phi3, llama3.2:1b (slow but works)               |
+| VRAM    | Recommended Models                              |
+|---------|-------------------------------------------------|
+| ≤ 4 GB  | phi3, llama3.2:1b, tinyllama, gemma:2b          |
+| 8 GB    | llama3.2:3b, mistral:7b, phi3:medium            |
+| 16 GB   | llama3.1:8b, qwen2.5-coder:14b, gemma2:9b       |
+| 24 GB   | qwen2.5-coder:14b, llama3.1:8b (large ctx)     |
+| 48 GB+  | llama3.1:70b, qwen2.5:32b, mixtral             |
+| CPU     | phi3, llama3.2:1b (slow but works)              |
 
 ### Model Size Categories
 
@@ -392,6 +434,63 @@ ollama show llama3.2     # Show model details (context window, params, etc.)
 - **Medium (7–13B)**: Balanced quality/speed
 - **Large (14–32B)**: High quality, needs 16–24 GB VRAM
 - **Extra Large (70B+)**: Best quality, needs 48+ GB or multi-GPU
+
+### Reasoning Models — `<think>` Tag Handling
+
+Models with built-in chain-of-thought (qwen3, qwq, DeepSeek-R1) wrap their internal reasoning in `<think>…</think>` tags before emitting the final response. You must strip or handle these — browsers silently hide the content as an unknown HTML element.
+
+**Two-pass regex approach for streaming UIs:**
+
+```javascript
+function stripThinkTags(text) {
+  // 1. Complete block — arrived with closing tag
+  text = text.replace(
+    /<think>([\s\S]*?)<\/think>/gi,
+    (_, inner) => `[thought: ${inner.trim().slice(0, 120)}…]`
+    // Or: return '' to hide entirely
+  );
+
+  // 2. Partial block — closing tag not yet streamed
+  //    Must run AFTER the complete-block pass
+  text = text.replace(/<think>[\s\S]*$/gi, '[thinking…]');
+
+  return text;
+}
+```
+
+**Models known to emit `<think>` tags:**
+- `qwen3:*` (all sizes)
+- `qwq:latest`
+- `deepseek-r1:*`
+
+**To disable thinking in qwen3** (faster, no think block):
+```json
+{ "options": { "think": false } }
+```
+
+### Filtering Models for Chat UIs
+
+When populating a model selector from `/api/tags`, exclude non-chat models:
+
+```javascript
+const EXCLUDE_PURPOSES = ['embeddings', 'cloud_proxy'];
+const EXCLUDE_PATTERNS = [/embed/i, /cloud/i];
+
+function isChatModel(modelName) {
+  return !EXCLUDE_PATTERNS.some(re => re.test(modelName));
+}
+
+// From config: filter by saved purpose
+const chatModels = config.models.filter(m =>
+  !EXCLUDE_PURPOSES.includes(m.purpose)
+);
+```
+
+**Model naming conventions to watch for:**
+- `nomic-embed-text` — embeddings, not chat
+- `mxbai-embed-*`   — embeddings
+- `*-cloud`         — proxy models, no local VRAM
+- `*:embed`         — tagged embedding variants
 
 ---
 
@@ -405,7 +504,6 @@ ollama show llama3.2     # Show model details (context window, params, etc.)
 - Generating test cases
 - Converting code between languages
 - Writing commit messages
-- Tool use / agentic workflows (with capable models)
 - Small to medium autonomous tasks
 
 ### Tasks Better for Cloud Models
@@ -431,7 +529,7 @@ import urllib.error
 import json
 
 OLLAMA_URL = "http://localhost:11434"  # Use config["ollama_url"]
-MODEL = "llama3.2"                     # Use model matching task purpose from config
+MODEL = "llama3.2"                     # Use config["favorite_models"][0]
 KEEP_ALIVE = "30m"                     # Use config["keep_alive"]
 
 
@@ -496,13 +594,74 @@ if __name__ == "__main__":
     print()
 ```
 
+### Browser / Vanilla JS — Streaming (Recommended)
+
+```javascript
+// Browser — Streaming chat via fetch (no dependencies)
+// Works in any modern browser; CORS must be enabled on the Ollama server (see CORS section below)
+
+const OLLAMA_URL = 'http://localhost:11434'; // use config.ollama_url
+const MODEL      = 'qwen3:32b';             // use config.models[...].name
+const KEEP_ALIVE = '30m';                   // use config.keep_alive
+const CTX_TOKENS = 65536;                   // use config.preferred_context_tokens
+
+async function* chatStreamBrowser(messages, model = MODEL, signal) {
+  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages,
+      stream:     true,
+      keep_alive: KEEP_ALIVE,
+      options:    { num_ctx: CTX_TOKENS },
+    }),
+    signal: signal ?? AbortSignal.timeout(120_000), // 2min default timeout
+  });
+
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+
+  const reader  = res.body.getReader();
+  const decoder = new TextDecoder();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    for (const line of decoder.decode(value, { stream: true }).split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const chunk = JSON.parse(line);
+        const token = chunk?.message?.content ?? '';
+        if (token) yield token;
+        if (chunk?.done) return;
+      } catch { /* partial JSON line — skip */ }
+    }
+  }
+}
+
+// Usage — update DOM token by token
+let response = '';
+for await (const token of chatStreamBrowser(messages)) {
+  response += token;
+  el.textContent = response;
+}
+
+// Usage — with abort support (stop button)
+const controller = new AbortController();
+stopBtn.onclick = () => controller.abort();
+for await (const token of chatStreamBrowser(messages, MODEL, controller.signal)) {
+  response += token;
+}
+```
+
 ### Node.js — Streaming (Recommended)
 
 ```javascript
 import { Ollama } from 'ollama';  // npm install ollama
 
 const ollama = new Ollama({ host: 'http://localhost:11434' });  // use config.ollama_url
-const MODEL = 'llama3.2';   // use model matching task purpose from config
+const MODEL = 'llama3.2';   // use config.favorite_models[0]
 
 // Streaming chat
 async function chatStream(messages) {
@@ -535,6 +694,35 @@ await chatStream([
   { role: 'system', content: 'You are a helpful assistant.' },
   { role: 'user', content: 'Explain async/await in JavaScript.' },
 ]);
+```
+
+### Connection Check & Abort Patterns (JavaScript)
+
+```javascript
+// Connection check with timeout — works in browser and Node.js 18+
+async function checkOllama(url, timeoutMs = 5000) {
+  try {
+    const res = await fetch(`${url}/api/version`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.ok;
+  } catch (err) {
+    if (err.name === 'TimeoutError') console.error('Ollama timed out');
+    else console.error('Ollama unreachable:', err.message);
+    return false;
+  }
+}
+
+// Streaming with abort support (e.g., stop button in UI)
+const controller = new AbortController();
+stopBtn.onclick = () => controller.abort();
+
+const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ model, messages, stream: true }),
+  signal: controller.signal,  // user can cancel mid-stream
+});
 ```
 
 ### Setting Keep Alive via API
@@ -592,18 +780,17 @@ def get_embedding(text: str, model: str = "nomic-embed-text") -> list[float]:
 
 ### First-Time Setup Checklist
 
-1. Ask user for Ollama URL, GPU hardware, OS, context preference, keep_alive
-2. Hit `/api/tags` to discover installed models
-3. Ask purpose for each installed model
-4. Save to `config.json`
-5. Run connection validation script
-6. Run VRAM estimator for preferred model + context combo
+1. Ask user for Ollama URL, VRAM, favorite models, context preference, keep_alive
+2. Save to `config.json`
+3. Run connection validation script
+4. Run VRAM estimator for their preferred model + context
+5. Pull any missing preferred models
 
 ### Standard Session Start
 
 1. Load `config.json`
-2. Display config summary line
-3. Check for new models (diff `/api/tags` vs saved list)
+2. Display current config summary
+3. Run `ollama list` to verify models are available
 4. Suggest VRAM estimate if changing model/context
 
 ### Project Integration
@@ -611,13 +798,12 @@ def get_embedding(text: str, model: str = "nomic-embed-text") -> list[float]:
 Use local models for:
 - Code modifications and documentation
 - Regular coding assistance and review
-- Tool-use / agentic tasks (with capable models)
 - Small to medium tasks
 
 Use cloud models for:
 - Major architectural decisions
 - Complex multi-file refactors
-- Tasks requiring advanced reasoning beyond local model capability
+- Tasks requiring advanced reasoning
 
 Ask: *"How much of your project would you like to process locally vs cloud? I can use local for coding tasks and cloud for complex architectural decisions."*
 
@@ -626,7 +812,7 @@ Ask: *"How much of your project would you like to process locally vs cloud? I ca
 ## Best Practices
 
 1. **Always load config first** — preferences persist across sessions
-2. **Discover models from live server** — query `/api/tags`, don't guess
+2. **Check installed models** before suggesting downloads (`ollama list`)
 3. **Default to streaming** — always use streaming for text/chat generation
 4. **Estimate VRAM** before recommending model + context combos
 5. **Respect keep_alive** — use user's preferred value to manage VRAM
@@ -634,7 +820,6 @@ Ask: *"How much of your project would you like to process locally vs cloud? I ca
 7. **Validate connection** before implementing integrations
 8. **Manage context wisely** — trim chat history to avoid token limits
 9. **Cache embeddings** for documents that don't change
-10. **Skip cloud_proxy models** in VRAM estimates — they use no local memory
 
 ---
 
@@ -678,7 +863,7 @@ nvidia-smi   # Should show ollama process using VRAM while a model is loaded
 **AMD (ROCm):**
 ```bash
 rocm-smi     # Should show GPU memory usage
-# ROCm must be >= 5.7. Check: rocminfo | grep -i version
+# ROCm must be ≥ 5.7. Check: rocminfo | grep -i version
 # If not detected: set HSA_OVERRIDE_GFX_VERSION for unsupported GPUs
 ```
 
@@ -686,7 +871,7 @@ rocm-smi     # Should show GPU memory usage
 ```bash
 # Metal is automatic — no driver check needed
 # Watch Activity Monitor → GPU History tab
-# Unified memory: gpu_vram_gb = total system RAM available to model
+# Unified memory: `gpu_vram_gb` = total system RAM available to model
 ```
 
 ### Model Not Found
@@ -701,7 +886,7 @@ ollama pull <model-name>       # Pull missing model
 2. Reduce `num_ctx` (context window) — biggest VRAM lever
 3. Use a smaller quantization (`q4` → `q3` or `q2`)
 4. Set `keep_alive: 0` to free VRAM between requests
-5. Close other GPU-using applications
+5. Close other GPU-using applications (`nvidia-smi`/`rocm-smi` to check)
 
 **NVIDIA-specific:**
 ```bash
@@ -730,10 +915,177 @@ Get-Process ollama
 Get-Content "$env:LOCALAPPDATA\Ollama\ollama.log" -Tail 50
 
 # If GPU not detected on Windows, ensure:
-# - NVIDIA driver >= 527.41 for CUDA 12
+# - NVIDIA driver ≥ 527.41 for CUDA 12
 # - Ollama version is current (ollama --version)
 # - Windows GPU scheduling is enabled (Device Manager → Display adapters → Properties)
 ```
+
+---
+
+## Minimal Web App Template
+
+A single-file HTML chat UI that covers: model loading from `/api/tags`, streaming fetch, `<think>` tag stripping, abort support, and CORS notes. Use as a starting point for browser-based Ollama apps.
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ollama Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 1rem; }
+    #chat { height: 60vh; overflow-y: auto; border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; white-space: pre-wrap; }
+    .msg { margin-bottom: 0.75rem; }
+    .msg.user { color: #0057b7; }
+    .msg.assistant { color: #333; }
+    #input-row { display: flex; gap: 0.5rem; }
+    #prompt { flex: 1; padding: 0.5rem; font-size: 1rem; border: 1px solid #ccc; border-radius: 6px; resize: none; }
+    button { padding: 0.5rem 1rem; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+    #send { background: #0057b7; color: #fff; }
+    #stop { background: #c00; color: #fff; display: none; }
+    #model-select { margin-bottom: 1rem; padding: 0.4rem; font-size: 1rem; }
+    #status { font-size: 0.85rem; color: #888; margin-bottom: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h2>Ollama Chat</h2>
+  <div id="status">Connecting…</div>
+  <select id="model-select"></select>
+  <div id="chat"></div>
+  <div id="input-row">
+    <textarea id="prompt" rows="2" placeholder="Type a message…"></textarea>
+    <button id="send">Send</button>
+    <button id="stop">Stop</button>
+  </div>
+
+  <script>
+    // ── Config ─────────────────────────────────────────────
+    // CORS: Ollama must be started with OLLAMA_ORIGINS="*" for cross-origin access (see skill §CORS)
+    const OLLAMA_URL = 'http://localhost:11434';   // use config.ollama_url
+    const KEEP_ALIVE = '30m';                      // use config.keep_alive
+    const CTX_TOKENS = 65536;                      // use config.preferred_context_tokens
+    const EXCLUDE_RE = [/embed/i, /cloud/i];       // hide non-chat models
+
+    const chat = document.getElementById('chat');
+    const promptEl = document.getElementById('prompt');
+    const sendBtn = document.getElementById('send');
+    const stopBtn = document.getElementById('stop');
+    const modelSel = document.getElementById('model-select');
+    const statusEl = document.getElementById('status');
+    const messages = [];
+    let controller = null;
+
+    // ── Load models ────────────────────────────────────────
+    async function loadModels() {
+      try {
+        const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(5000) });
+        const data = await res.json();
+        const chatModels = data.models.filter(m => !EXCLUDE_RE.some(re => re.test(m.name)));
+        modelSel.innerHTML = chatModels.map(m =>
+          `<option value="${m.name}">${m.name}</option>`
+        ).join('');
+        statusEl.textContent = `Connected — ${chatModels.length} models available`;
+      } catch (e) {
+        statusEl.textContent = `Connection failed: ${e.message}`;
+      }
+    }
+
+    // ── Strip <think> tags from reasoning models ───────────
+    function stripThink(text) {
+      text = text.replace(/<think>([\s\S]*?)<\/think>/gi, '');       // complete blocks
+      text = text.replace(/<think>[\s\S]*$/gi, '[thinking…]');       // partial (mid-stream)
+      return text;
+    }
+
+    // ── Send message ───────────────────────────────────────
+    async function sendMessage() {
+      const text = promptEl.value.trim();
+      if (!text) return;
+      promptEl.value = '';
+
+      messages.push({ role: 'user', content: text });
+      appendMsg('user', text);
+
+      controller = new AbortController();
+      sendBtn.style.display = 'none';
+      stopBtn.style.display = 'inline-block';
+
+      let full = '';
+      const el = appendMsg('assistant', '');
+
+      try {
+        const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: modelSel.value,
+            messages,
+            stream: true,
+            keep_alive: KEEP_ALIVE,
+            options: { num_ctx: CTX_TOKENS },
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          for (const line of decoder.decode(value, { stream: true }).split('\n')) {
+            if (!line.trim()) continue;
+            try {
+              const chunk = JSON.parse(line);
+              full += chunk?.message?.content ?? '';
+              el.textContent = stripThink(full);
+              chat.scrollTop = chat.scrollHeight;
+              if (chunk?.done) break;
+            } catch { /* partial JSON */ }
+          }
+        }
+      } catch (e) {
+        if (e.name === 'AbortError') full += '\n[stopped]';
+        else el.textContent = `Error: ${e.message}`;
+      }
+
+      messages.push({ role: 'assistant', content: full });
+      sendBtn.style.display = 'inline-block';
+      stopBtn.style.display = 'none';
+    }
+
+    function appendMsg(role, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    // ── Events ─────────────────────────────────────────────
+    sendBtn.onclick = sendMessage;
+    stopBtn.onclick = () => controller?.abort();
+    promptEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
+    loadModels();
+  </script>
+</body>
+</html>
+```
+
+**Notes:**
+- Set `OLLAMA_URL` to your server (e.g., `http://192.168.0.150:11434`)
+- Requires `OLLAMA_ORIGINS="*"` on the server (see CORS section above)
+- Enter sends, Shift+Enter adds a newline
+- Stop button aborts mid-stream via `AbortController`
+- Reasoning models (`qwen3`, `qwq`) have `<think>` tags stripped automatically
 
 ---
 
