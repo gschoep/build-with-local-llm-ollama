@@ -1,0 +1,54 @@
+{
+  "ollama_url": "http://localhost:11434",
+  "gpu_vram_gb": 24,
+  "gpu_description": "RTX 3090 24 GB",
+  "gpu_vendor": "nvidia",
+  "gpu_backend": "cuda",
+  "server_os": "linux",
+  "preferred_context_tokens": 16384,
+  "keep_alive": "30m",
+  "models": [
+    {
+      "name": "qwen2.5-coder:14b",
+      "purpose": "coding",
+      "notes": "Code generation, review, and debugging.",
+      "size_gb": 8.9,
+      "favorite": true
+    },
+    {
+      "name": "llama3.1:8b",
+      "purpose": "chat",
+      "notes": "General assistant and Q&A.",
+      "size_gb": 4.9,
+      "favorite": false
+    },
+    {
+      "name": "glm-4.7-flash:latest",
+      "purpose": "tool_use",
+      "notes": "Preferred for tool calling and agentic workflows.",
+      "size_gb": 19.0,
+      "favorite": true
+    },
+    {
+      "name": "nomic-embed-text:latest",
+      "purpose": "embeddings",
+      "notes": "Semantic search and RAG pipelines.",
+      "size_gb": 0.3,
+      "favorite": false
+    },
+    {
+      "name": "llama3.2-vision:11b",
+      "purpose": "vision",
+      "notes": "Multimodal image understanding.",
+      "size_gb": 7.9,
+      "favorite": false
+    },
+    {
+      "name": "some-model:cloud",
+      "purpose": "cloud_proxy",
+      "notes": "Routes to cloud API via Ollama gateway. No local VRAM used.",
+      "size_gb": 0.0,
+      "favorite": false
+    }
+  ]
+}

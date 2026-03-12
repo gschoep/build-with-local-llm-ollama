@@ -1,0 +1,3 @@
+# Personal config with local server URL, IP, and model list
+# Copy config.example.json → config.json and fill in your values
+config.json
